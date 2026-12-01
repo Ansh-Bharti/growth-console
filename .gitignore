@@ -1,0 +1,64 @@
+# ── Dependencies & build output (regenerated — never commit) ──
+node_modules/
+dist/
+out-tsc/
+*.tsbuildinfo
+.expo/
+.expo-shared/
+/coverage/
+/.sass-cache/
+
+# ── Logs & runtime junk ──
+*.log
+npm-debug.log*
+yarn-error.log*
+/connect.lock
+/libpeerconnection.log
+testem.log
+/typings/
+
+# ── Replit local state ──
+.cache/
+.local/
+
+# ── Large binary blob — GitHub rejects files > 100 MB.
+#    Keep ignored, or move to Git LFS if you truly need it tracked. ──
+zipFile.zip
+
+# ── OS / editor cruft ──
+.DS_Store
+Thumbs.db
+~$*                       # MS Office lock/temp files (e.g. ~$ONBOARDING.docx)
+*.bak                     # e.g. .env.bak (stale copy)
+/.idea/
+.project
+.classpath
+.c9/
+*.launch
+.settings/
+*.sublime-workspace
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+
+# ── Nx helper files (unused here) ──
+.cursor/rules/nx-rules.mdc
+.github/instructions/nx.instructions.md
+
+# ── Environment / secrets (never commit — use .env.example) ──
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# ── Local data (OpenOutreach SQLite holds lead PII) ──
+artifacts/api-server/data/
+*.sqlite3
+*.sqlite3-shm
+*.sqlite3-wal
+
+# ── Generated launch-video output ──
+brag-output/

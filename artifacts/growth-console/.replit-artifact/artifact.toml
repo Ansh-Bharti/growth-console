@@ -1,0 +1,27 @@
+kind = "web"
+previewPath = "/"
+title = "Growth Console"
+version = "1.0.0"
+id = "artifacts/growth-console"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 20588
+
+[services.development]
+run = "pnpm --filter @workspace/growth-console run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/growth-console", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/growth-console/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "20588"
+BASE_PATH = "/"

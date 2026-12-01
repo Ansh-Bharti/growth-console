@@ -1,0 +1,2125 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: Growth Console API
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: Auth
+    description: Browser and mobile authentication endpoints.
+  - name: credentials
+    description: Encrypted credential management
+  - name: runs
+    description: Supabase market intelligence runs
+  - name: copy
+    description: Gemini-generated ad copy per keyword
+  - name: campaigns
+    description: Google Ads campaign management
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+
+  /auth/user:
+    get:
+      tags: [Auth]
+      operationId: getCurrentAuthUser
+      summary: Get the currently authenticated user
+      parameters:
+        - $ref: '#/components/parameters/AuthorizationSessionHeader'
+        - $ref: '#/components/parameters/SessionCookie'
+      responses:
+        '200':
+          description: Auth status resolved successfully.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthUserEnvelope'
+  /login:
+    get:
+      tags: [Auth]
+      operationId: beginBrowserLogin
+      summary: Start the browser OIDC login flow
+      parameters:
+        - name: returnTo
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Redirect to the OIDC authorization endpoint.
+  /callback:
+    get:
+      tags: [Auth]
+      operationId: handleBrowserLoginCallback
+      summary: Complete the browser OIDC login flow
+      parameters:
+        - name: code
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: iss
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Redirect to the returnTo path on success.
+  /logout:
+    get:
+      tags: [Auth]
+      operationId: logoutBrowserSession
+      summary: Clear the session and begin OIDC logout
+      parameters:
+        - $ref: '#/components/parameters/AuthorizationSessionHeader'
+        - $ref: '#/components/parameters/SessionCookie'
+        - name: returnTo
+          in: query
+          required: false
+          schema:
+            type: string
+            default: /
+      responses:
+        '302':
+          description: Redirect to OIDC logout.
+  /mobile-auth/token-exchange:
+    post:
+      tags: [Auth]
+      operationId: exchangeMobileAuthorizationCode
+      summary: Exchange a mobile OIDC code for a session token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MobileTokenExchangeRequest'
+      responses:
+        '200':
+          description: Session created successfully.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MobileTokenExchangeSuccess'
+        '400':
+          description: Missing or invalid required fields.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Token did not contain usable claims.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /mobile-auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logoutMobileSession
+      summary: Delete a mobile session token
+      parameters:
+        - $ref: '#/components/parameters/AuthorizationSessionHeader'
+      responses:
+        '200':
+          description: Logout processed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogoutSuccess'
+
+  # ─── Credentials ────────────────────────────────────────────────────────────
+  /credentials:
+    get:
+      operationId: listCredentials
+      tags: [credentials]
+      summary: List all credential slots with masked values
+      responses:
+        "200":
+          description: List of credentials
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CredentialEntry"
+
+  /credentials/{credType}:
+    put:
+      operationId: upsertCredential
+      tags: [credentials]
+      summary: Save or replace a credential (encrypted at rest)
+      parameters:
+        - name: credType
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/CredentialType"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CredentialInput"
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CredentialEntry"
+        "400":
+          description: Invalid credential type or empty value
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /credentials/{credType}/test:
+    post:
+      operationId: testCredential
+      tags: [credentials]
+      summary: Test that a credential connects successfully
+      parameters:
+        - name: credType
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/CredentialType"
+      responses:
+        "200":
+          description: Test result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CredentialTestResult"
+
+  # ─── Runs ────────────────────────────────────────────────────────────────────
+  /runs:
+    get:
+      operationId: listRuns
+      tags: [runs]
+      summary: List all market intelligence runs from Supabase
+      responses:
+        "200":
+          description: Runs list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Run"
+
+  /runs/{runId}:
+    get:
+      operationId: getRun
+      tags: [runs]
+      summary: Get full details for one run including keyword trends and volume data
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Run detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunDetail"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /runs/{runId}/trends-summary:
+    get:
+      operationId: getRunTrendsSummary
+      tags: [runs]
+      summary: Compact trend scores per keyword for dashboard sparklines
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Trend summary
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/KeywordTrendSummary"
+
+  /runs/{runId}/intraday-schedule:
+    get:
+      operationId: getRunIntradaySchedule
+      tags: [runs]
+      summary: Ad schedule derived from the run's per-keyword intraday demand curve
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Derived intraday schedule
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntradaySchedule"
+
+  # ─── Market Intelligence ─────────────────────────────────────────────────────
+  /intel/garment/run:
+    post:
+      operationId: runGarmentIntel
+      tags: [intel]
+      summary: Trigger the Garment Market Intelligence n8n workflow from the console
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GarmentIntelInput"
+      responses:
+        "200":
+          description: Workflow triggered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunGarmentIntelResult"
+
+  /intel/garment/status:
+    get:
+      operationId: getGarmentIntelStatus
+      tags: [intel]
+      summary: Latest Garment Market Intelligence workflow execution progress (from the n8n API)
+      responses:
+        "200":
+          description: Workflow execution status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GarmentIntelStatus"
+
+  /creative-images:
+    get:
+      operationId: listCreativeImages
+      tags: [intel]
+      summary: Recent finance-workflow posts and their generated images
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Creative image list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreativeImageList"
+
+  /creative-images/fetch:
+    post:
+      operationId: fetchCreativeImage
+      tags: [intel]
+      summary: Fetch one Supabase-storage image server-side, returned base64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FetchCreativeImageInput"
+      responses:
+        "200":
+          description: Base64 image data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FetchCreativeImageResult"
+
+  /creative-images/generate:
+    post:
+      operationId: generateCreativeImage
+      tags: [intel]
+      summary: Run the finance post webhook and return its rendered slide + AI scene
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GenerateCreativeImageInput"
+      responses:
+        "200":
+          description: Generated images (base64)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenerateCreativeImageResult"
+
+  # ─── Ad Copy ─────────────────────────────────────────────────────────────────
+  /runs/{runId}/copy:
+    get:
+      operationId: listAdCopy
+      tags: [copy]
+      summary: List all ad copy cards for a run
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Ad copy list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdCopy"
+
+  /runs/{runId}/creative-copy/generate:
+    post:
+      operationId: generateCreativeCopy
+      tags: [copy]
+      summary: Gemini-generate Display / Performance Max / Demand Gen creative text for a run
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GenerateCreativeCopyInput"
+      responses:
+        "200":
+          description: Generated creative copy (not persisted — the client fills the campaign form with it)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GeneratedCreativeCopy"
+
+  /runs/{runId}/copy/generate:
+    post:
+      operationId: generateAdCopy
+      tags: [copy]
+      summary: (Re)generate RSA ad copy via Gemini for all keywords in this run
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Generated ad copy
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdCopy"
+        "400":
+          description: Gemini credential missing or run not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /copy/{copyId}:
+    put:
+      operationId: updateAdCopy
+      tags: [copy]
+      summary: Save edits to a single ad copy card
+      parameters:
+        - name: copyId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdCopyUpdate"
+      responses:
+        "200":
+          description: Updated copy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdCopy"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  # ─── Outreach ────────────────────────────────────────────────────────────────
+  /outreach/status:
+    get:
+      operationId: getOutreachStatus
+      tags: [outreach]
+      summary: Free, read-only `openoutreach status` passthrough — confirms the CLI and its configured credentials are reachable
+      responses:
+        "200":
+          description: Status result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CredentialTestResult"
+
+  /outreach/profile:
+    get:
+      operationId: getOutreachProfile
+      tags: [outreach]
+      summary: Get the saved product description and target-market text (OPENOUTFIND_PRODUCT_DOCS / OPENOUTFIND_CAMPAIGN_TARGET)
+      responses:
+        "200":
+          description: Outreach profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutreachProfile"
+    put:
+      operationId: updateOutreachProfile
+      tags: [outreach]
+      summary: Save the product description and target-market text
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OutreachProfile"
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutreachProfile"
+
+  /outreach/leads:
+    get:
+      operationId: listLeads
+      tags: [outreach]
+      summary: List leads found by OpenOutreach
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/LeadStatus"
+      responses:
+        "200":
+          description: Leads list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Lead"
+
+  /outreach/leads/{leadId}:
+    patch:
+      operationId: updateLeadStatus
+      tags: [outreach]
+      summary: Manually change a lead's status (e.g. reject a bad match)
+      parameters:
+        - name: leadId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PatchLeadInput"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Lead"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /outreach/runs:
+    get:
+      operationId: listOutreachRuns
+      tags: [outreach]
+      summary: List OpenOutreach find/send runs, newest first
+      responses:
+        "200":
+          description: Runs list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OutreachRun"
+
+  /outreach/runs/{runId}:
+    get:
+      operationId: getOutreachRun
+      tags: [outreach]
+      summary: Get one run's status and log — the poll target while status is "running"
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Run detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutreachRun"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /outreach/find:
+    post:
+      operationId: triggerOutreachFind
+      tags: [outreach]
+      summary: Spawn `openoutreach find` — free unless with_emails is true, which requires confirm:true and spends a BetterContact credit per lead
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OutreachFindInput"
+      responses:
+        "202":
+          description: Run started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TriggerRunResponse"
+        "400":
+          description: Missing confirmation, invalid count, or OpenOutreach not configured
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /outreach/send:
+    post:
+      operationId: triggerOutreachSend
+      tags: [outreach]
+      summary: Spawn `openoutreach send` — always requires confirm:true since it sends real email from the configured mailbox
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OutreachSendInput"
+      responses:
+        "202":
+          description: Run started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TriggerRunResponse"
+        "400":
+          description: Missing confirmation or OpenOutreach not configured
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  # ─── Campaigns ───────────────────────────────────────────────────────────────
+  /campaigns:
+    get:
+      operationId: listCampaigns
+      tags: [campaigns]
+      summary: List all campaigns
+      responses:
+        "200":
+          description: Campaigns list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Campaign"
+    post:
+      operationId: createCampaign
+      tags: [campaigns]
+      summary: Create a new campaign record (does not push to Google Ads yet)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CampaignInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Campaign"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /campaigns/summary:
+    get:
+      operationId: getCampaignsSummary
+      tags: [campaigns]
+      summary: High-level counts (total, staged, live, paused) for the dashboard
+      responses:
+        "200":
+          description: Summary stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CampaignsSummary"
+
+  /campaigns/account-budget:
+    get:
+      operationId: getAccountBudget
+      tags: [campaigns]
+      summary: Current Google Ads account balance available to spend
+      responses:
+        "200":
+          description: Account budget
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountBudget"
+        "400":
+          description: Could not fetch account budget (e.g. credentials not configured)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /campaigns/{campaignId}/targeting:
+    get:
+      operationId: getCampaignTargeting
+      tags: [campaigns]
+      summary: Get geo/device/schedule targeting settings for a campaign
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Campaign targeting
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CampaignTargeting"
+    put:
+      operationId: updateCampaignTargeting
+      tags: [campaigns]
+      summary: Save geo/device/schedule targeting settings for a campaign
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CampaignTargeting"
+      responses:
+        "200":
+          description: Updated targeting
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CampaignTargeting"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /campaigns/{campaignId}/creative:
+    get:
+      operationId: getCampaignCreative
+      tags: [campaigns]
+      summary: Get Display/Performance Max creative fields (business name, headlines, descriptions, final URL)
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Campaign creative
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CampaignCreative"
+    put:
+      operationId: updateCampaignCreative
+      tags: [campaigns]
+      summary: Save Display/Performance Max creative fields
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CampaignCreative"
+      responses:
+        "200":
+          description: Updated creative
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CampaignCreative"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /campaigns/{campaignId}/assets:
+    get:
+      operationId: listCampaignAssets
+      tags: [campaigns]
+      summary: List uploaded image assets for a Display/Performance Max campaign
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Assets
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CampaignAsset"
+    post:
+      operationId: uploadCampaignAsset
+      tags: [campaigns]
+      summary: Upload an image asset (marketing image, square marketing image, or logo)
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CampaignAssetInput"
+      responses:
+        "201":
+          description: Uploaded asset
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CampaignAsset"
+        "400":
+          description: Validation error (bad format, too large, etc.)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /campaigns/{campaignId}/assets/{assetId}:
+    delete:
+      operationId: deleteCampaignAsset
+      tags: [campaigns]
+      summary: Remove an uploaded image asset
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: assetId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success]
+                properties:
+                  success:
+                    type: boolean
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /campaigns/{campaignId}:
+    get:
+      operationId: getCampaign
+      tags: [campaigns]
+      summary: Get a single campaign with budget and ad-group details
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Campaign detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CampaignDetail"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /campaigns/{campaignId}/allocations:
+    get:
+      operationId: getCampaignAllocations
+      tags: [campaigns]
+      summary: Get budget allocations for a campaign (with proposed split)
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Budget allocations
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BudgetSetup"
+    put:
+      operationId: updateCampaignAllocations
+      tags: [campaigns]
+      summary: Save user-edited budget split
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BudgetSetupInput"
+      responses:
+        "200":
+          description: Updated allocations
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BudgetSetup"
+        "400":
+          description: Allocations don't sum to 100%
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /campaigns/{campaignId}/preview:
+    get:
+      operationId: getCampaignPreview
+      tags: [campaigns]
+      summary: Full read-only campaign preview (ads, ad groups, budget) before staging
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Campaign preview
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CampaignPreview"
+
+  /campaigns/{campaignId}/stage:
+    post:
+      operationId: stageCampaign
+      tags: [campaigns]
+      summary: Push campaign to Google Ads as PAUSED (CampaignBudget → Campaign → AdGroups → Ads)
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Stage result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StageResult"
+        "400":
+          description: Missing credentials, budget not set, or copy not approved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /campaigns/{campaignId}/enable:
+    post:
+      operationId: enableCampaign
+      tags: [campaigns]
+      summary: Flip campaign status to ENABLED — this starts spending
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EnableCampaignInput"
+      responses:
+        "200":
+          description: Campaign enabled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnableResult"
+        "400":
+          description: Campaign not staged, confirmation phrase missing, or credentials missing
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /campaigns/{campaignId}/actions:
+    get:
+      operationId: listCampaignActions
+      tags: [campaigns]
+      summary: List all publish actions (staged/enabled/paused) for a campaign
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Actions list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PublishAction"
+
+components:
+  parameters:
+    AuthorizationSessionHeader:
+      name: Authorization
+      in: header
+      required: false
+      description: Opaque session token — Bearer <sid>.
+      schema:
+        type: string
+    SessionCookie:
+      name: sid
+      in: cookie
+      required: false
+      description: Browser session cookie.
+      schema:
+        type: string
+
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+
+    # ─── Auth ──────────────────────────────────────────────────────────────────
+    AuthUser:
+      type: object
+      required: [id, email, firstName, lastName, profileImageUrl]
+      properties:
+        id:
+          type: string
+        email:
+          type: [string, "null"]
+        firstName:
+          type: [string, "null"]
+        lastName:
+          type: [string, "null"]
+        profileImageUrl:
+          type: [string, "null"]
+    AuthUserEnvelope:
+      type: object
+      required: [user]
+      properties:
+        user:
+          oneOf:
+            - $ref: '#/components/schemas/AuthUser'
+            - type: "null"
+    MobileTokenExchangeRequest:
+      type: object
+      required: [code, code_verifier, redirect_uri, state]
+      properties:
+        code:
+          type: string
+          minLength: 1
+        code_verifier:
+          type: string
+          minLength: 1
+        redirect_uri:
+          type: string
+          minLength: 1
+        state:
+          type: string
+          minLength: 1
+        nonce:
+          type: string
+          minLength: 1
+    MobileTokenExchangeSuccess:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+    LogoutSuccess:
+      type: object
+      required: [success]
+      properties:
+        success:
+          type: boolean
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+
+    # ─── Credentials ──────────────────────────────────────────────────────────
+    CredentialType:
+      type: string
+      enum:
+        - supabase_url
+        - supabase_service_key
+        - gemini_api_key
+        - gemini_content_model
+        - gemini_image_model
+        - google_ads_client_id
+        - google_ads_client_secret
+        - google_ads_refresh_token
+        - google_ads_developer_token
+        - google_ads_customer_id
+        - google_ads_login_customer_id
+        - garment_intel_webhook_url
+        - n8n_api_key
+        - finance_supabase_url
+        - finance_supabase_key
+        - finance_image_webhook_url
+        - outreach_llm_api_key
+        - outreach_bettercontact_api_key
+        - outreach_mailbox_password
+        - outreach_llm_api_base
+        - outreach_ai_model
+        - outreach_operator_email
+        - outreach_operator_name
+        - outreach_operator_country
+        - outreach_mailbox_address
+        - outreach_smtp_host
+        - outreach_smtp_port
+        - outreach_imap_host
+        - outreach_imap_port
+        - outreach_signature
+        - outreach_booking_link
+        - outreach_secret_key
+        - outreach_accept_legal_notice
+        - outreach_enforce_work_hours
+        - outreach_enforce_weekend_pause
+        - outreach_serpapi_key
+
+    CredentialEntry:
+      type: object
+      required: [type, is_set, updated_at]
+      properties:
+        type:
+          $ref: "#/components/schemas/CredentialType"
+        is_set:
+          type: boolean
+        masked_value:
+          type: ["string", "null"]
+        updated_at:
+          type: ["string", "null"]
+          format: date-time
+
+    CredentialInput:
+      type: object
+      required: [value]
+      properties:
+        value:
+          type: string
+          minLength: 1
+
+    CredentialTestResult:
+      type: object
+      required: [ok, message]
+      properties:
+        ok:
+          type: boolean
+        message:
+          type: string
+
+    # ─── Runs ──────────────────────────────────────────────────────────────────
+    Run:
+      type: object
+      required: [id, created_at, keyword_count, keywords]
+      properties:
+        id:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        keyword_count:
+          type: integer
+        keywords:
+          type: array
+          items:
+            $ref: "#/components/schemas/KeywordTrendSummary"
+
+    IntradaySchedule:
+      type: object
+      required: [has_data, keywords, hourly, active_hours, windows, blocks]
+      properties:
+        has_data:
+          type: boolean
+          description: False when the run has no intraday rows for the requested keywords.
+        keywords:
+          type: array
+          items:
+            type: string
+        hourly:
+          type: array
+          description: 24 entries, hour 0..23, score is the union demand normalised to each keyword's own peak.
+          items:
+            type: object
+            required: [hour, score]
+            properties:
+              hour:
+                type: integer
+              score:
+                type: number
+        active_hours:
+          type: array
+          items:
+            type: integer
+        windows:
+          type: array
+          description: Contiguous active-hour windows for a single day, before fan-out to all seven.
+          items:
+            type: object
+            required: [start_hour, end_hour, score]
+            properties:
+              start_hour:
+                type: integer
+              end_hour:
+                type: integer
+              score:
+                type: number
+        blocks:
+          type: array
+          description: windows × 7 days — drop straight into a campaign's ad_schedule.
+          items:
+            $ref: "#/components/schemas/AdScheduleBlock"
+
+    GarmentIntelInput:
+      type: object
+      required: [keywords]
+      properties:
+        keywords:
+          type: array
+          minItems: 1
+          maxItems: 5
+          items:
+            type: string
+
+    RunGarmentIntelResult:
+      type: object
+      required: [triggered, keywords, triggered_at]
+      properties:
+        triggered:
+          type: boolean
+        keywords:
+          type: array
+          items:
+            type: string
+        triggered_at:
+          type: string
+          format: date-time
+
+    GarmentIntelStatus:
+      type: object
+      required: [configured, found]
+      properties:
+        configured:
+          type: boolean
+          description: False until an n8n API key is set in Settings.
+        found:
+          type: boolean
+          description: False when the n8n API returned no executions for the workflow.
+        message:
+          type: ["string", "null"]
+          description: Present when configured is false or the n8n API call failed.
+        execution_id:
+          type: ["string", "null"]
+        status:
+          type: ["string", "null"]
+          description: n8n execution status — running, success, error, waiting, canceled, crashed.
+        mode:
+          type: ["string", "null"]
+        started_at:
+          type: ["string", "null"]
+          format: date-time
+        stopped_at:
+          type: ["string", "null"]
+          format: date-time
+        done_nodes:
+          type: integer
+        total_nodes:
+          type: ["integer", "null"]
+        last_node:
+          type: ["string", "null"]
+        error:
+          type: ["string", "null"]
+
+    KeywordTrendSummary:
+      type: object
+      required: [keyword, trend_score, trend_direction]
+      properties:
+        keyword:
+          type: string
+        trend_score:
+          type: number
+        trend_direction:
+          type: string
+          enum: [rising, stable, falling]
+
+    RunDetail:
+      type: object
+      required: [id, created_at, keywords]
+      properties:
+        id:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        strategist_report:
+          type: ["string", "null"]
+        keywords:
+          type: array
+          items:
+            $ref: "#/components/schemas/KeywordDetail"
+
+    KeywordDetail:
+      type: object
+      required: [keyword, trend_score, delhi_volume]
+      properties:
+        keyword:
+          type: string
+        trend_score:
+          type: number
+        trend_direction:
+          type: string
+          enum: [rising, stable, falling]
+        delhi_volume:
+          type: integer
+        peak_demand_hour:
+          type: ["integer", "null"]
+          description: Hour of day (0-23, IST) with the highest intraday search demand for this keyword; null if the run has no intraday data.
+        area_demand:
+          type: array
+          items:
+            $ref: "#/components/schemas/AreaDemandEntry"
+        city_demand:
+          type: array
+          items:
+            $ref: "#/components/schemas/CityDemandEntry"
+        volume_cascade:
+          type: array
+          items:
+            $ref: "#/components/schemas/VolumeCascadeEntry"
+
+    AreaDemandEntry:
+      type: object
+      required: [area, value]
+      properties:
+        area:
+          type: string
+        value:
+          type: number
+
+    CityDemandEntry:
+      type: object
+      required: [city, value]
+      properties:
+        city:
+          type: string
+        value:
+          type: number
+
+    VolumeCascadeEntry:
+      type: object
+      required: [month, volume]
+      properties:
+        month:
+          type: string
+        volume:
+          type: integer
+
+    # ─── Ad Copy ──────────────────────────────────────────────────────────────
+    AdCopy:
+      type: object
+      required: [id, run_id, keyword, headlines, descriptions]
+      properties:
+        id:
+          type: string
+        run_id:
+          type: string
+        keyword:
+          type: string
+        headlines:
+          type: array
+          items:
+            type: string
+        descriptions:
+          type: array
+          items:
+            type: string
+        validation_warnings:
+          type: array
+          items:
+            type: string
+
+    AdCopyUpdate:
+      type: object
+      required: [headlines, descriptions]
+      properties:
+        headlines:
+          type: array
+          items:
+            type: string
+        descriptions:
+          type: array
+          items:
+            type: string
+
+    GenerateCreativeCopyInput:
+      type: object
+      required: [ad_type]
+      properties:
+        ad_type:
+          type: string
+          enum: [DISPLAY, PERFORMANCE_MAX, DEMAND_GEN]
+
+    CreativeImagePost:
+      type: object
+      required: [id, slide_url]
+      properties:
+        id:
+          type: string
+        topic:
+          type: ["string", "null"]
+        subtopic:
+          type: ["string", "null"]
+        status:
+          type: ["string", "null"]
+        created_at:
+          type: ["string", "null"]
+        scene_url:
+          type: ["string", "null"]
+        slide_url:
+          type: string
+
+    CreativeImageList:
+      type: object
+      required: [configured, posts]
+      properties:
+        configured:
+          type: boolean
+        message:
+          type: ["string", "null"]
+        posts:
+          type: array
+          items:
+            $ref: "#/components/schemas/CreativeImagePost"
+
+    FetchCreativeImageInput:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+
+    GenerateCreativeImageInput:
+      type: object
+      properties:
+        topic:
+          type: string
+        subtopic:
+          type: string
+        keywords:
+          type: array
+          items:
+            type: string
+
+    CreativeImageBlob:
+      type: ["object", "null"]
+      required: [data, mime_type]
+      properties:
+        data:
+          type: string
+        mime_type:
+          type: string
+
+    GenerateCreativeImageResult:
+      type: object
+      properties:
+        slide:
+          $ref: "#/components/schemas/CreativeImageBlob"
+        scene:
+          $ref: "#/components/schemas/CreativeImageBlob"
+        caption:
+          type: ["string", "null"]
+        gmb_caption:
+          type: ["string", "null"]
+
+    FetchCreativeImageResult:
+      type: object
+      required: [data, mime_type]
+      properties:
+        data:
+          type: string
+          description: "Base64-encoded image bytes (no data URI prefix)."
+        mime_type:
+          type: string
+
+    GeneratedCreativeCopy:
+      type: object
+      required: [business_name, headlines, long_headlines, descriptions, validation_warnings]
+      properties:
+        business_name:
+          type: string
+        headlines:
+          type: array
+          items:
+            type: string
+        long_headlines:
+          type: array
+          items:
+            type: string
+        descriptions:
+          type: array
+          items:
+            type: string
+        validation_warnings:
+          type: array
+          items:
+            type: string
+
+    # ─── Outreach ─────────────────────────────────────────────────────────────
+    LeadStatus:
+      type: string
+      enum: [found, emailed, rejected]
+
+    Lead:
+      type: object
+      required:
+        [id, external_lead_id, email, full_name, first_name, last_name, company, title, website, linkedin_url, reason, status, has_verified_email, created_at, updated_at]
+      properties:
+        id:
+          type: string
+        external_lead_id:
+          type: string
+          description: OpenOutFind's own stable lead id — the dedupe key across runs.
+        email:
+          type: string
+          description: May be empty — discovery finds the person before any email lookup runs.
+        full_name:
+          type: string
+          description: Read from OpenOutFind's own database — populated for a free lead too, unlike first_name/last_name.
+        first_name:
+          type: string
+          description: Only ever populated by paid BetterContact enrichment — blank for a free-discovery lead.
+        last_name:
+          type: string
+        company:
+          type: string
+        title:
+          type: string
+        website:
+          type: string
+        linkedin_url:
+          type: string
+        reason:
+          type: string
+        vertical:
+          type: ["string", "null"]
+          description: One of the fixed Vertical values, classified from company/title/reason — null until classified.
+        qualified_at:
+          type: ["string", "null"]
+          format: date-time
+        status:
+          $ref: "#/components/schemas/LeadStatus"
+        has_verified_email:
+          type: boolean
+        email_source:
+          type: ["string", "null"]
+          description: "'openoutfind' (paid BetterContact lookup) | 'email_enrich' (our own free lookup) | null (no email yet)."
+        run_id:
+          type: ["string", "null"]
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    PatchLeadInput:
+      type: object
+      required: [status]
+      properties:
+        status:
+          $ref: "#/components/schemas/LeadStatus"
+
+    OutreachRunKind:
+      type: string
+      enum: [find, send]
+
+    OutreachRunStatus:
+      type: string
+      enum: [running, succeeded, failed]
+
+    OutreachRun:
+      type: object
+      required: [id, kind, status, leads_found, created_at]
+      properties:
+        id:
+          type: string
+        kind:
+          $ref: "#/components/schemas/OutreachRunKind"
+        status:
+          $ref: "#/components/schemas/OutreachRunStatus"
+        args:
+          type: object
+          additionalProperties: true
+        log:
+          type: string
+        leads_found:
+          type: integer
+        exit_code:
+          type: ["integer", "null"]
+        created_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: ["string", "null"]
+          format: date-time
+
+    OutreachFindInput:
+      type: object
+      required: [count]
+      properties:
+        count:
+          type: integer
+          minimum: 1
+          maximum: 100
+        with_emails:
+          type: boolean
+          default: false
+        vertical:
+          $ref: "#/components/schemas/Vertical"
+          description: Optional — if set, constrains this find run to that industry only (spliced into campaign_target for the duration of the run) and every lead it discovers is tagged with that vertical directly, skipping the post-hoc LLM classification step.
+        confirm:
+          type: boolean
+          description: Required and must be true when with_emails is true — each verified email costs one BetterContact credit.
+
+    Vertical:
+      type: string
+      enum:
+        - business_lending
+        - commercial_insurance
+        - b2b_saas
+        - legal_services
+        - accounting
+        - compliance_regtech
+        - hr_recruitment_training
+        - commercial_real_estate
+        - logistics_supply_chain
+
+    OutreachSendInput:
+      type: object
+      required: [confirm]
+      properties:
+        cap:
+          type: integer
+          minimum: 1
+        vertical:
+          $ref: "#/components/schemas/Vertical"
+          description: Optional — if set, splices that vertical's cached market-stat blurb into product_docs for the duration of this send only, then restores it.
+        region:
+          type: string
+          default: India
+        confirm:
+          type: boolean
+          description: Required and must be true — sending always risks real email going out from the configured mailbox.
+
+    TriggerRunResponse:
+      type: object
+      required: [run_id]
+      properties:
+        run_id:
+          type: string
+
+    OutreachProfile:
+      type: object
+      required: [product_docs, campaign_target]
+      properties:
+        product_docs:
+          type: string
+        campaign_target:
+          type: string
+
+    # ─── Campaigns ────────────────────────────────────────────────────────────
+    AdType:
+      type: string
+      enum: [SEARCH, DISPLAY, PERFORMANCE_MAX, DEMAND_GEN]
+
+    Campaign:
+      type: object
+      required: [id, run_id, name, ad_type, bidding_strategy, status, created_at]
+      properties:
+        id:
+          type: string
+        run_id:
+          type: string
+        name:
+          type: string
+        ad_type:
+          $ref: "#/components/schemas/AdType"
+        bidding_strategy:
+          type: string
+        status:
+          type: string
+          enum: [draft, staged, live, paused]
+        google_campaign_id:
+          type: ["string", "null"]
+        created_at:
+          type: string
+          format: date-time
+
+    CampaignInput:
+      type: object
+      required: [run_id, name, bidding_strategy]
+      properties:
+        run_id:
+          type: string
+        name:
+          type: string
+          minLength: 1
+        ad_type:
+          $ref: "#/components/schemas/AdType"
+        bidding_strategy:
+          type: string
+          enum: [MANUAL_CPC, MAXIMIZE_CONVERSIONS]
+
+    CampaignDetail:
+      type: object
+      required: [id, run_id, name, ad_type, bidding_strategy, status, created_at, budget, allocations]
+      properties:
+        id:
+          type: string
+        run_id:
+          type: string
+        name:
+          type: string
+        ad_type:
+          $ref: "#/components/schemas/AdType"
+        bidding_strategy:
+          type: string
+        status:
+          type: string
+          enum: [draft, staged, live, paused]
+        google_campaign_id:
+          type: ["string", "null"]
+        created_at:
+          type: string
+          format: date-time
+        budget:
+          $ref: "#/components/schemas/CampaignBudget"
+        allocations:
+          type: array
+          items:
+            $ref: "#/components/schemas/BudgetAllocation"
+
+    CampaignCreative:
+      type: object
+      required: [business_name, headlines, long_headlines, descriptions, final_url]
+      properties:
+        business_name:
+          type: string
+          maxLength: 25
+        headlines:
+          type: array
+          items:
+            type: string
+        long_headlines:
+          type: array
+          items:
+            type: string
+        descriptions:
+          type: array
+          items:
+            type: string
+        final_url:
+          type: string
+
+    CampaignAsset:
+      type: object
+      required: [id, asset_type, mime_type, file_name, data_url]
+      properties:
+        id:
+          type: string
+        asset_type:
+          type: string
+          enum: [MARKETING_IMAGE, SQUARE_MARKETING_IMAGE, LOGO]
+        mime_type:
+          type: string
+        file_name:
+          type: string
+        data_url:
+          type: string
+          description: "data: URL — base64 image data with its MIME prefix, ready to use directly as an <img src>"
+
+    CampaignAssetInput:
+      type: object
+      required: [asset_type, mime_type, file_name, data]
+      properties:
+        asset_type:
+          type: string
+          enum: [MARKETING_IMAGE, SQUARE_MARKETING_IMAGE, LOGO]
+        mime_type:
+          type: string
+          enum: [image/jpeg, image/png]
+        file_name:
+          type: string
+        data:
+          type: string
+          description: "raw base64 image data, no data: prefix"
+
+    CampaignBudget:
+      type: object
+      required: [total_budget, currency]
+      properties:
+        total_budget:
+          type: number
+        currency:
+          type: string
+
+    BudgetAllocation:
+      type: object
+      required: [keyword, ad_group_name, allocated_amount, pct_of_total]
+      properties:
+        keyword:
+          type: string
+        ad_group_name:
+          type: string
+        allocated_amount:
+          type: number
+        pct_of_total:
+          type: number
+        match_type:
+          type: string
+          enum: [BROAD, PHRASE, EXACT]
+          default: BROAD
+
+    BudgetSetup:
+      type: object
+      required: [total_budget, currency, allocations]
+      properties:
+        total_budget:
+          type: number
+        currency:
+          type: string
+        allocations:
+          type: array
+          items:
+            $ref: "#/components/schemas/BudgetAllocation"
+
+    BudgetSetupInput:
+      type: object
+      required: [total_budget, currency, allocations]
+      properties:
+        total_budget:
+          type: number
+        currency:
+          type: string
+        allocations:
+          type: array
+          items:
+            $ref: "#/components/schemas/BudgetAllocation"
+
+    CampaignsSummary:
+      type: object
+      required: [total, draft, staged, live, paused]
+      properties:
+        total:
+          type: integer
+        draft:
+          type: integer
+        staged:
+          type: integer
+        live:
+          type: integer
+        paused:
+          type: integer
+
+    CampaignPreview:
+      type: object
+      required: [campaign, budget, ad_groups]
+      properties:
+        campaign:
+          $ref: "#/components/schemas/Campaign"
+        budget:
+          $ref: "#/components/schemas/CampaignBudget"
+        ad_groups:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdGroupPreview"
+        # Present only for DISPLAY / PERFORMANCE_MAX / DEMAND_GEN campaigns.
+        creative:
+          $ref: "#/components/schemas/CampaignCreative"
+        assets:
+          type: array
+          items:
+            $ref: "#/components/schemas/CampaignAsset"
+
+    AdGroupPreview:
+      type: object
+      required: [name, keyword, allocated_budget, headlines, descriptions]
+      properties:
+        name:
+          type: string
+        keyword:
+          type: string
+        allocated_budget:
+          type: number
+        match_type:
+          type: string
+          enum: [BROAD, PHRASE, EXACT]
+        headlines:
+          type: array
+          items:
+            type: string
+        descriptions:
+          type: array
+          items:
+            type: string
+
+    AccountBudget:
+      type: object
+      required: [available_to_spend, currency, approved_spending_limit, amount_served]
+      properties:
+        available_to_spend:
+          # null when the account has no prepaid spending-limit budget to
+          # report (e.g. invoiced/postpaid billing) — there's no "balance" concept.
+          type: ["number", "null"]
+        currency:
+          type: string
+        approved_spending_limit:
+          type: ["number", "null"]
+        amount_served:
+          type: number
+
+    AdScheduleBlock:
+      type: object
+      required: [day_of_week, start_hour, end_hour]
+      properties:
+        day_of_week:
+          type: string
+          enum: [MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY]
+        start_hour:
+          type: integer
+          minimum: 0
+          maximum: 23
+        end_hour:
+          type: integer
+          minimum: 1
+          maximum: 24
+
+    DeviceBidModifiers:
+      type: object
+      required: [mobile, desktop, tablet]
+      properties:
+        mobile:
+          type: number
+        desktop:
+          type: number
+        tablet:
+          type: number
+
+    CampaignTargeting:
+      type: object
+      required: [geo_targets, device_bid_modifiers, ad_schedule]
+      properties:
+        geo_targets:
+          type: array
+          items:
+            type: string
+        device_bid_modifiers:
+          $ref: "#/components/schemas/DeviceBidModifiers"
+        ad_schedule:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdScheduleBlock"
+
+    StageResult:
+      type: object
+      required: [campaign_id, google_campaign_id, ad_groups_created, status]
+      properties:
+        campaign_id:
+          type: string
+        google_campaign_id:
+          type: string
+        ad_groups_created:
+          type: integer
+        status:
+          type: string
+          enum: [staged]
+        warnings:
+          type: array
+          items:
+            type: string
+
+    EnableCampaignInput:
+      type: object
+      required: [confirmation_phrase]
+      properties:
+        confirmation_phrase:
+          type: string
+          description: Must equal "ENABLE" to confirm go-live
+
+    EnableResult:
+      type: object
+      required: [campaign_id, status, enabled_at]
+      properties:
+        campaign_id:
+          type: string
+        status:
+          type: string
+          enum: [live]
+        enabled_at:
+          type: string
+          format: date-time
+
+    PublishAction:
+      type: object
+      required: [id, campaign_id, action, performed_at, performed_by]
+      properties:
+        id:
+          type: string
+        campaign_id:
+          type: string
+        action:
+          type: string
+          enum: [staged, enabled, paused]
+        performed_at:
+          type: string
+          format: date-time
+        performed_by:
+          type: string
